@@ -3,6 +3,8 @@ spring:
     name: spring-market
   profiles:
     default: dev
+  jpa:
+    open-in-view: false
 
 server:
   port: 8080

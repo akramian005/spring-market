@@ -1,3 +1,9 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:54333/spring_market
+    username: postgres
+    password: postgres
+
 logging:
   level:
     web: debug
