@@ -2,6 +2,7 @@ package com.market.product;
 
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -41,6 +42,37 @@ class ProductControllerTests {
     @BeforeEach
     void createCategory() {
         categoryId = categoryRepository.save(new Category("Телефоны")).getId();
+    }
+
+    @Test
+    void returnsProductsSortedByName() throws Exception {
+        Long booksId = categoryRepository.save(new Category("Книги")).getId();
+        create("iPhone 15", "79990", categoryId);
+        create("Atlas", "990", booksId);
+
+        mockMvc.perform(get("/api/v1/products"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].name", contains("Atlas", "iPhone 15")))
+                .andExpect(jsonPath("$[*].category.name", contains("Книги", "Телефоны")));
+    }
+
+    @Test
+    void returnsProductById() throws Exception {
+        create("Atlas", "990", categoryId);
+        Integer id = JsonPath.read(create("iPhone 15", "79990", categoryId)
+                .andReturn().getResponse().getContentAsString(), "$.id");
+
+        mockMvc.perform(get("/api/v1/products/{id}", id))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("iPhone 15"))
+                .andExpect(jsonPath("$.category.name").value("Телефоны"));
+    }
+
+    @Test
+    void returnsNotFoundForUnknownId() throws Exception {
+        mockMvc.perform(get("/api/v1/products/{id}", 999))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.detail").value("Товар с id 999 не найден"));
     }
 
     @Test
