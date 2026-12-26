@@ -1,12 +1,17 @@
 package com.market.category;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -14,10 +19,14 @@ import com.jayway.jsonpath.JsonPath;
 import com.market.TestcontainersConfiguration;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -28,6 +37,7 @@ import org.springframework.transaction.annotation.Transactional;
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
 @Transactional
+@ExtendWith(OutputCaptureExtension.class)
 class CategoryControllerTests {
 
     @Autowired
@@ -170,6 +180,18 @@ class CategoryControllerTests {
         update(999, "Телефоны")
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.detail").value("Категория с id 999 не найдена"));
+    }
+
+    @Test
+    void hidesDetailsOfUnexpectedErrorAndLogsThem(CapturedOutput output) throws Exception {
+        doThrow(new IllegalStateException("internal details")).when(categoryRepository).findAll(any(Sort.class));
+
+        mockMvc.perform(get("/api/v1/categories"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.detail").value("Что-то пошло не так. Попробуйте позже"))
+                .andExpect(content().string(not(containsString("internal details"))));
+
+        assertThat(output).contains("Unexpected error", "at com.market.category.CategoryControllerTests");
     }
 
     private ResultActions create(String name) throws Exception {
