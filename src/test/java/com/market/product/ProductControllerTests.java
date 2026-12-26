@@ -5,6 +5,7 @@ import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -86,8 +87,7 @@ class ProductControllerTests {
     @Test
     void returnsProductById() throws Exception {
         create("Atlas", "990", categoryId);
-        Integer id = JsonPath.read(create("iPhone 15", "79990", categoryId)
-                .andReturn().getResponse().getContentAsString(), "$.id");
+        Integer id = createAndGetId("iPhone 15", "79990", categoryId);
 
         mockMvc.perform(get("/api/v1/products/{id}", id))
                 .andExpect(status().isOk())
@@ -151,15 +151,75 @@ class ProductControllerTests {
                 .andExpect(jsonPath("$.detail").value("Категория с id 999 не найдена"));
     }
 
+    @Test
+    void updatesProduct() throws Exception {
+        Integer id = createAndGetId("iPhone 15", "79990", categoryId);
+        Long smartphonesId = categoryRepository.save(new Category("Смартфоны")).getId();
+
+        update(id, " iPhone 15 Pro ", "99990.50", smartphonesId)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(id))
+                .andExpect(jsonPath("$.name").value("iPhone 15 Pro"))
+                .andExpect(jsonPath("$.price").value(99990.50))
+                .andExpect(jsonPath("$.category.name").value("Смартфоны"));
+
+        entityManager.flush();
+        entityManager.clear();
+        mockMvc.perform(get("/api/v1/products/{id}", id))
+                .andExpect(jsonPath("$.name").value("iPhone 15 Pro"))
+                .andExpect(jsonPath("$.price").value(99990.50))
+                .andExpect(jsonPath("$.category.name").value("Смартфоны"));
+    }
+
+    @Test
+    void returnsNotFoundWhenUpdatingUnknownId() throws Exception {
+        update(999, "iPhone 15", "79990", categoryId)
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.detail").value("Товар с id 999 не найден"));
+    }
+
+    @Test
+    void rejectsUpdateToUnknownCategory() throws Exception {
+        Integer id = createAndGetId("iPhone 15", "79990", categoryId);
+
+        update(id, "iPhone 15", "79990", 999L)
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.detail").value("Категория с id 999 не найдена"));
+    }
+
+    @Test
+    void rejectsUpdateWithWrongFields() throws Exception {
+        Integer id = createAndGetId("iPhone 15", "79990", categoryId);
+
+        update(id, " ", "0", categoryId)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.invalidFields[*].field", containsInAnyOrder("name", "price")));
+    }
+
     private ResultActions create(String name, String price, Long categoryId) throws Exception {
-        return create("""
-                {"name": "%s", "price": %s, "categoryId": %d}
-                """.formatted(name, price, categoryId));
+        return create(json(name, price, categoryId));
     }
 
     private ResultActions create(String json) throws Exception {
         return mockMvc.perform(post("/api/v1/products")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(json));
+    }
+
+    private Integer createAndGetId(String name, String price, Long categoryId) throws Exception {
+        return JsonPath.read(create(name, price, categoryId)
+                .andReturn().getResponse().getContentAsString(), "$.id");
+    }
+
+    private ResultActions update(Integer id, String name, String price, Long categoryId) throws Exception {
+        return mockMvc.perform(put("/api/v1/products/{id}", id)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json(name, price, categoryId)));
+    }
+
+    private String json(String name, String price, Long categoryId) {
+        return """
+                {"name": "%s", "price": %s, "categoryId": %d}
+                """.formatted(name, price, categoryId);
     }
 }

@@ -28,16 +28,31 @@ public class ProductService {
 
     @Transactional(readOnly = true)
     public ProductResponse findById(Long id) {
-        Product product = productRepository.findById(id)
-                .orElseThrow(() -> new NotFoundException("Товар с id " + id + " не найден"));
-        return ProductResponse.from(product);
+        return ProductResponse.from(getProduct(id));
     }
 
     @Transactional
     public ProductResponse create(ProductRequest request) {
-        Category category = categoryRepository.findById(request.categoryId())
-                .orElseThrow(() -> new NotFoundException("Категория с id " + request.categoryId() + " не найдена"));
+        Category category = getCategory(request.categoryId());
         Product product = productRepository.save(new Product(request.name(), request.price(), category));
         return ProductResponse.from(product);
+    }
+
+    @Transactional
+    public ProductResponse update(Long id, ProductRequest request) {
+        Product product = getProduct(id);
+        Category category = getCategory(request.categoryId());
+        product.update(request.name(), request.price(), category);
+        return ProductResponse.from(product);
+    }
+
+    private Product getProduct(Long id) {
+        return productRepository.findById(id)
+                .orElseThrow(() -> new NotFoundException("Товар с id " + id + " не найден"));
+    }
+
+    private Category getCategory(Long id) {
+        return categoryRepository.findById(id)
+                .orElseThrow(() -> new NotFoundException("Категория с id " + id + " не найдена"));
     }
 }

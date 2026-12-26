@@ -54,4 +54,10 @@ public class Product {
     public Category getCategory() {
         return category;
     }
+
+    public void update(String name, BigDecimal price, Category category) {
+        this.name = name;
+        this.price = price;
+        this.category = category;
+    }
 }
