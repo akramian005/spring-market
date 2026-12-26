@@ -10,6 +10,11 @@ services:
       - "54333:5432"
     volumes:
       - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d spring_market"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
 
 volumes:
   postgres-data:
