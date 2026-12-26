@@ -4,11 +4,13 @@ import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.jayway.jsonpath.JsonPath;
 import com.market.TestcontainersConfiguration;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -27,6 +29,9 @@ class CategoryControllerTests {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @Autowired
+    private EntityManager entityManager;
 
     @Test
     void createsCategory() throws Exception {
@@ -49,7 +54,7 @@ class CategoryControllerTests {
     @Test
     void returnsCategoryById() throws Exception {
         create("Книги");
-        Integer id = JsonPath.read(create("Телефоны").andReturn().getResponse().getContentAsString(), "$.id");
+        Integer id = createAndGetId("Телефоны");
 
         mockMvc.perform(get("/api/v1/categories/{id}", id))
                 .andExpect(status().isOk())
@@ -91,9 +96,73 @@ class CategoryControllerTests {
                 .andExpect(jsonPath("$.invalidFields[0].message").value("Название не должно быть длиннее 100 символов"));
     }
 
+    @Test
+    void updatesCategory() throws Exception {
+        Integer id = createAndGetId("Телефоны");
+
+        update(id, "Смартфоны")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(id))
+                .andExpect(jsonPath("$.name").value("Смартфоны"));
+
+        entityManager.flush();
+        entityManager.clear();
+        mockMvc.perform(get("/api/v1/categories/{id}", id))
+                .andExpect(jsonPath("$.name").value("Смартфоны"));
+    }
+
+    @Test
+    void updatesOnlyLetterCase() throws Exception {
+        Integer id = createAndGetId("телефоны");
+
+        update(id, "Телефоны")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("Телефоны"));
+    }
+
+    @Test
+    void rejectsUpdateToNameOfAnotherCategory() throws Exception {
+        create("Книги");
+        Integer id = createAndGetId("Телефоны");
+
+        update(id, "книги")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("Категория «книги» уже есть"));
+    }
+
+    @Test
+    void rejectsUpdateToBlankName() throws Exception {
+        Integer id = createAndGetId("Телефоны");
+
+        update(id, "   ")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.invalidFields[0].field").value("name"));
+    }
+
+    @Test
+    void returnsNotFoundWhenUpdatingUnknownId() throws Exception {
+        update(999, "Телефоны")
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.detail").value("Категория с id 999 не найдена"));
+    }
+
     private ResultActions create(String name) throws Exception {
         return mockMvc.perform(post("/api/v1/categories")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"name\": \"%s\"}".formatted(name)));
+                .content(json(name)));
+    }
+
+    private Integer createAndGetId(String name) throws Exception {
+        return JsonPath.read(create(name).andReturn().getResponse().getContentAsString(), "$.id");
+    }
+
+    private ResultActions update(Integer id, String name) throws Exception {
+        return mockMvc.perform(put("/api/v1/categories/{id}", id)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json(name)));
+    }
+
+    private String json(String name) {
+        return "{\"name\": \"%s\"}".formatted(name);
     }
 }

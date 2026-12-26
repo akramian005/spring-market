@@ -25,9 +25,7 @@ public class CategoryService {
 
     @Transactional(readOnly = true)
     public CategoryResponse findById(Long id) {
-        Category category = categoryRepository.findById(id)
-                .orElseThrow(() -> new NotFoundException("Категория с id " + id + " не найдена"));
-        return CategoryResponse.from(category);
+        return CategoryResponse.from(getCategory(id));
     }
 
     @Transactional
@@ -37,5 +35,20 @@ public class CategoryService {
         }
         Category category = categoryRepository.save(new Category(request.name()));
         return CategoryResponse.from(category);
+    }
+
+    @Transactional
+    public CategoryResponse update(Long id, CategoryRequest request) {
+        Category category = getCategory(id);
+        if (categoryRepository.existsByNameIgnoreCaseAndIdNot(request.name(), id)) {
+            throw new ConflictException("Категория «" + request.name() + "» уже есть");
+        }
+        category.setName(request.name());
+        return CategoryResponse.from(category);
+    }
+
+    private Category getCategory(Long id) {
+        return categoryRepository.findById(id)
+                .orElseThrow(() -> new NotFoundException("Категория с id " + id + " не найдена"));
     }
 }
