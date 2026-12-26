@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.jayway.jsonpath.JsonPath;
 import com.market.TestcontainersConfiguration;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -46,8 +47,37 @@ class CategoryControllerTests {
     }
 
     @Test
+    void returnsCategoryById() throws Exception {
+        create("Книги");
+        Integer id = JsonPath.read(create("Телефоны").andReturn().getResponse().getContentAsString(), "$.id");
+
+        mockMvc.perform(get("/api/v1/categories/{id}", id))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("Телефоны"));
+    }
+
+    @Test
+    void returnsNotFoundForUnknownId() throws Exception {
+        mockMvc.perform(get("/api/v1/categories/{id}", 999))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.detail").value("Категория с id 999 не найдена"));
+    }
+
+    @Test
+    void rejectsDuplicateNameIgnoringCase() throws Exception {
+        create("Телефоны");
+
+        create("ТЕЛЕФОНЫ")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("Категория «ТЕЛЕФОНЫ» уже есть"));
+    }
+
+    @Test
     void rejectsBlankName() throws Exception {
-        create("   ").andExpect(status().isBadRequest());
+        create("   ")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.invalidFields[0].field").value("name"))
+                .andExpect(jsonPath("$.invalidFields[0].message").value("Введите название"));
 
         mockMvc.perform(get("/api/v1/categories")).andExpect(jsonPath("$", hasSize(0)));
     }
@@ -55,7 +85,10 @@ class CategoryControllerTests {
     @Test
     void rejectsNameLongerThan100Characters() throws Exception {
         create("a".repeat(100)).andExpect(status().isCreated());
-        create("a".repeat(101)).andExpect(status().isBadRequest());
+        create("a".repeat(101))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.invalidFields[0].field").value("name"))
+                .andExpect(jsonPath("$.invalidFields[0].message").value("Название не должно быть длиннее 100 символов"));
     }
 
     private ResultActions create(String name) throws Exception {

@@ -1,5 +1,7 @@
 package com.market.category;
 
+import com.market.common.ConflictException;
+import com.market.common.NotFoundException;
 import java.util.List;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -21,8 +23,18 @@ public class CategoryService {
                 .toList();
     }
 
+    @Transactional(readOnly = true)
+    public CategoryResponse findById(Long id) {
+        Category category = categoryRepository.findById(id)
+                .orElseThrow(() -> new NotFoundException("Категория с id " + id + " не найдена"));
+        return CategoryResponse.from(category);
+    }
+
     @Transactional
     public CategoryResponse create(CategoryRequest request) {
+        if (categoryRepository.existsByNameIgnoreCase(request.name())) {
+            throw new ConflictException("Категория «" + request.name() + "» уже есть");
+        }
         Category category = categoryRepository.save(new Category(request.name()));
         return CategoryResponse.from(category);
     }
