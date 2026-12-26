@@ -1,5 +1,6 @@
 package com.market.product;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -12,6 +13,9 @@ import com.jayway.jsonpath.JsonPath;
 import com.market.TestcontainersConfiguration;
 import com.market.category.Category;
 import com.market.category.CategoryRepository;
+import jakarta.persistence.EntityManager;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -37,6 +41,9 @@ class ProductControllerTests {
     @Autowired
     private CategoryRepository categoryRepository;
 
+    @Autowired
+    private EntityManager entityManager;
+
     private Long categoryId;
 
     @BeforeEach
@@ -54,6 +61,26 @@ class ProductControllerTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[*].name", contains("Atlas", "iPhone 15")))
                 .andExpect(jsonPath("$[*].category.name", contains("Книги", "Телефоны")));
+    }
+
+    @Test
+    void loadsProductsAndCategoriesWithOneQuery() throws Exception {
+        Long booksId = categoryRepository.save(new Category("Книги")).getId();
+        Long shoesId = categoryRepository.save(new Category("Обувь")).getId();
+        create("iPhone 15", "79990", categoryId);
+        create("Atlas", "990", booksId);
+        create("Runner", "5490", shoesId);
+        entityManager.flush();
+        entityManager.clear();
+        Statistics statistics = entityManager.getEntityManagerFactory().unwrap(SessionFactory.class).getStatistics();
+        statistics.setStatisticsEnabled(true);
+        statistics.clear();
+
+        mockMvc.perform(get("/api/v1/products"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].category.name", contains("Книги", "Обувь", "Телефоны")));
+
+        assertThat(statistics.getPrepareStatementCount()).isEqualTo(1);
     }
 
     @Test
