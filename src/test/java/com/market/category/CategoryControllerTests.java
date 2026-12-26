@@ -2,6 +2,8 @@ package com.market.category;
 
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.hasSize;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doReturn;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -17,6 +19,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,6 +35,9 @@ class CategoryControllerTests {
 
     @Autowired
     private EntityManager entityManager;
+
+    @MockitoSpyBean
+    private CategoryRepository categoryRepository;
 
     @Test
     void createsCategory() throws Exception {
@@ -75,6 +81,26 @@ class CategoryControllerTests {
         create("ТЕЛЕФОНЫ")
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.detail").value("Категория «ТЕЛЕФОНЫ» уже есть"));
+    }
+
+    @Test
+    void rejectsDuplicateNameMissedByServiceCheck() throws Exception {
+        create("Телефоны");
+        doReturn(false).when(categoryRepository).existsByNameIgnoreCase(any());
+
+        create("ТЕЛЕФОНЫ")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("Запись конфликтует с уже существующей"));
+    }
+
+    @Test
+    void ignoresSpacesAroundName() throws Exception {
+        create("Телефоны");
+
+        create("  Телефоны ").andExpect(status().isConflict());
+        create(" Книги ")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.name").value("Книги"));
     }
 
     @Test
